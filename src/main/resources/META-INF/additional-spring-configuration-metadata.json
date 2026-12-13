@@ -2,16 +2,26 @@
   {
     "name": "microservices.employee.url",
     "type": "java.lang.String",
-    "description": "A description for 'microservices.employee.url'"
+    "description": "Base URL of the employee service. Overridable per environment via the EMPLOYEE_SERVICE env var (application.yaml)."
   },
   {
     "name": "microservices.department.url",
     "type": "java.lang.String",
-    "description": "A description for 'microservices.department.url'"
+    "description": "Base URL of the department service, called by POST /api/v1/status. Overridable per environment via the DEPARTMENT_SERVICE env var (application.yaml)."
   },
   {
     "name": "microservices.handler.url",
     "type": "java.lang.String",
-    "description": "A description for 'microservices.handler.url'"
+    "description": "Base URL of the handler service. Overridable per environment via the HANDLER_SERVICE env var (application.yaml)."
+  },
+  {
+    "name": "app.version",
+    "type": "java.lang.String",
+    "description": "Application/API version reported in the status payload."
+  },
+  {
+    "name": "app.cors.allowed-origins",
+    "type": "java.lang.String",
+    "description": "Explicit CORS allow-list referenced by CommonController. Overridable per environment via APP_CORS_ALLOWED_ORIGINS. Never combine a wildcard with credentials."
   }
 ]}

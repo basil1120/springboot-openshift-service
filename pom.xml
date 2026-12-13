@@ -2,137 +2,435 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
-	
+
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>2.0.0.RELEASE</version>
-		<!-- <version>2.5.2</version> -->
+		<version>3.4.3</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	
+
 	<groupId>com.sprintel.main</groupId>
 	<artifactId>common-openshift-service</artifactId>
 	<version>0.0.1</version>
 	<name>common-openshift-service</name>
 	<description>common-openshift-service</description>
-	
+
 	<properties>
-		<java.version>1.8</java.version>
+		<java.version>21</java.version>
+		<maven.compiler.release>21</maven.compiler.release>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<!-- Reproducible builds: pins the timestamps written into jar/zip entries so two
+		     builds of the same commit produce byte-identical archives. Override per release
+		     with -Dproject.build.outputTimestamp=<ISO-8601>, or set it to the commit time in CI. -->
+		<project.build.outputTimestamp>2025-01-01T00:00:00Z</project.build.outputTimestamp>
+		<!-- Spring Cloud 2024.0.x is the release train validated against Spring Boot 3.4.x.
+		     Keep the two in lockstep: never bump spring-boot-starter-parent without a
+		     matching Spring Cloud release train (required for OpenFeign). -->
+		<spring-cloud.version>2024.0.1</spring-cloud.version>
+		<!-- Springdoc 2.8.x is the line built for Spring Framework 6.2 / Spring Boot 3.4.
+		     Bump only together with the Boot parent; then re-verify /v3/api-docs and
+		     /swagger-ui.html in the deployed app. -->
+		<springdoc.version>2.8.6</springdoc.version>
+		<jib.version>3.4.4</jib.version>
+		<jacoco.version>0.8.12</jacoco.version>
+		<!-- 3.6.x is required: 3.5.0 ships an enforcer-api that cannot instantiate the
+		     built-in banDuplicateClasses rule ("Failed to create enforcer rules with name:
+		     banDuplicateClasses"). Do not downgrade back to 3.5.0. -->
+		<maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
+		<maven-dependency-plugin.version>3.8.1</maven-dependency-plugin.version>
+		<spotless-maven-plugin.version>2.44.2</spotless-maven-plugin.version>
+		<google-java-format.version>1.25.2</google-java-format.version>
+		<dependency-check-maven.version>12.1.0</dependency-check-maven.version>
+		<!-- Mockito's Byte Buddy agent is attached explicitly on JDK 21+ instead of relying on
+		     the deprecated dynamic self-attach (JDK 21 warns, JDK 22+ refuses it by default). -->
+		<mockito.version>5.14.2</mockito.version>
+		<argLine></argLine>
+		<!-- Maintenance: apply Spring Boot 3.4.x patch bumps periodically. Every bump must
+		     re-validate springdoc (${springdoc.version}) and the Spring Cloud release train
+		     (${spring-cloud.version}) in lockstep via `mvn -B dependency:tree` before merging;
+		     `mvn -B clean verify` then re-runs the 80% JaCoCo gate. -->
+		<!-- Runtime base image, used by both the Jib plugin and the Dockerfile so the two
+		     container build paths cannot drift. Override with -Djib.from.image=... to pin a
+		     specific digest. -->
+		<!-- docker.image.name intentionally has no default: it is only defined by the
+		     `docker` profile below, so the Jib plugin (also declared in that profile only)
+		     can never run with an unresolved placeholder. Plain `mvn install|verify`
+		     therefore never builds or pushes an image. -->
+		<jib.from.image>eclipse-temurin:21-jre</jib.from.image>
 	</properties>
-	
+
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
 				<groupId>org.springframework.cloud</groupId>
 				<artifactId>spring-cloud-dependencies</artifactId>
-				<version>Finchley.RELEASE</version>
+				<version>${spring-cloud.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
-	
+
 	<dependencies>
-	
-	    <dependency>
+
+		<!-- OpenFeign: version managed by the Spring Cloud BOM above, never pinned here -->
+		<dependency>
 			<groupId>org.springframework.cloud</groupId>
 			<artifactId>spring-cloud-starter-openfeign</artifactId>
 		</dependency>
-	
-	    <dependency>
+
+		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
-		
+
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
 		</dependency>
-	
+
+		<!--
+		  org.springframework.boot:spring-boot-starter-web-services (SOAP / JAX-WS) was removed:
+		  the codebase contains no javax/jakarta.jws, jakarta.xml.ws or org.springframework.ws
+		  imports, so the starter only added surface area and upgrade risk.
+		-->
+
+		<!-- Replaces springfox-swagger2 / springfox-swagger-ui (removed) -->
 		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web-services</artifactId>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>${springdoc.version}</version>
 		</dependency>
 
-	    <dependency>
-	        <groupId>io.springfox</groupId>
-	        <artifactId>springfox-swagger2</artifactId>
-	        <version>2.9.2</version>
-	    </dependency>
-	    
-	    <dependency>
-	        <groupId>io.springfox</groupId>
-	        <artifactId>springfox-swagger-ui</artifactId>
-	        <version>2.9.2</version>
-	    </dependency>
-
+		<!-- runtime + optional: excluded from the repackaged jar in spring-boot-maven-plugin below -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-devtools</artifactId>
 			<scope>runtime</scope>
 			<optional>true</optional>
 		</dependency>
-		
+
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-configuration-processor</artifactId>
 			<optional>true</optional>
 		</dependency>
-		
+
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
 			<scope>test</scope>
 			<exclusions>
+				<!-- JUnit 5 only: vintage engine removed -->
 				<exclusion>
 					<groupId>org.junit.vintage</groupId>
 					<artifactId>junit-vintage-engine</artifactId>
 				</exclusion>
 			</exclusions>
 		</dependency>
-		
+
 	</dependencies>
 
 	<build>
 		<plugins>
+			<!-- Enforced toolchain: JDK 21 only (release 21 bytecode) and Maven 3.9+.
+			     Fails fast at `validate` instead of producing confusing compile/test errors. -->
 			<plugin>
-				<groupId>org.springframework.boot</groupId>
-				<artifactId>spring-boot-maven-plugin</artifactId>
-			</plugin>
-			<plugin>
-				<groupId>com.spotify</groupId>
-				<artifactId>dockerfile-maven-plugin</artifactId>
-				<version>1.4.0</version>
-				<configuration>
-					<!-- replace with your docker id-->
-					<username></username>
-					<password></password>
-					<repository>basiljereh/spring-common-openshift-service</repository>
-					<tag>${project.version}</tag>
-					<buildArgs>
-						<JAR_FILE>target/${project.build.finalName}.jar</JAR_FILE>
-					</buildArgs>
-				</configuration>
-				<dependencies>
-                    <dependency>
-                        <groupId>javax.activation</groupId>
-                        <artifactId>activation</artifactId>
-                        <version>1.1.1</version>
-                    </dependency>
-                </dependencies>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<version>${maven-enforcer-plugin.version}</version>
 				<executions>
 					<execution>
-						<id>default</id>
-						<phase>install</phase>
+						<id>enforce-toolchain-and-convergence</id>
+						<phase>validate</phase>
 						<goals>
-							<goal>build</goal>
-							<goal>push</goal>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<requireJavaVersion>
+									<version>[21,22)</version>
+									<message>JDK 21 is required (java.version=21 / release 21).</message>
+								</requireJavaVersion>
+								<requireMavenVersion>
+									<version>[3.9,)</version>
+									<message>Maven 3.9 or newer is required.</message>
+								</requireMavenVersion>
+								<!-- Spring Boot / Spring Cloud / springdoc drift detection: fails when
+								     the resolved graph contains two versions of the same GA. -->
+								<dependencyConvergence/>
+								<!-- No class may be present in more than one artifact (split packages
+								     across Boot/Cloud/springdoc jars). Requires the built-in rule
+								     from enforcer 3.6.x (see ${maven-enforcer-plugin.version}):
+								     with 3.5.0 the build dies at `validate` with
+								     "Failed to create enforcer rules with name: banDuplicateClasses". -->
+								<banDuplicateClasses>
+									<findAllDuplicates>true</findAllDuplicates>
+								</banDuplicateClasses>
+								<bannedDependencies>
+									<excludes>
+										<!-- Removed during the migration: never let them come back -->
+										<exclude>io.springfox:*</exclude>
+										<exclude>*:spring-boot-starter-web-services</exclude>
+										<exclude>*:*:*-javax.*</exclude>
+									</excludes>
+								</bannedDependencies>
+							</rules>
+							<fail>true</fail>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- Formatting is enforced (not just suggested): google-java-format via Spotless,
+			     bound to process-sources so `mvn verify` fails on unformatted sources, and to
+			     process-test-sources for the tests. `mvn spotless:apply` fixes the files. -->
+			<plugin>
+				<groupId>com.diffplug.spotless</groupId>
+				<artifactId>spotless-maven-plugin</artifactId>
+				<version>${spotless-maven-plugin.version}</version>
+				<configuration>
+					<java>
+						<includes>
+							<include>src/main/java/**/*.java</include>
+							<include>src/test/java/**/*.java</include>
+						</includes>
+						<googleJavaFormat>
+							<version>${google-java-format.version}</version>
+							<style>AOSP</style>
+						</googleJavaFormat>
+						<removeUnusedImports/>
+						<trimTrailingWhitespace/>
+						<endWithNewline/>
+					</java>
+					<pom>
+						<includes>
+							<include>pom.xml</include>
+						</includes>
+						<sortPom>
+							<expandEmptyElements>false</expandEmptyElements>
+						</sortPom>
+					</pom>
+				</configuration>
+				<executions>
+					<execution>
+						<id>spotless-check</id>
+						<phase>process-sources</phase>
+						<goals>
+							<goal>check</goal>
 						</goals>
 					</execution>
 				</executions>
 			</plugin>
+
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<!-- keep devtools out of the production image -->
+						<exclude>
+							<groupId>org.springframework.boot</groupId>
+							<artifactId>spring-boot-devtools</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+
+			<!-- release=21 is the single source of truth for the bytecode level; java.version=21
+			     (properties above) keeps the Boot parent's defaults in step with it.
+			     Do not reintroduce 1.x/8/11/17 <source>/<target> overrides. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<release>21</release>
+				</configuration>
+			</plugin>
+
+			<!-- Mockito 5+ attaches its Byte Buddy agent through the (deprecated on JDK 21+,
+			     removed by default on JDK 22+) self-attach API. Attaching the very same
+			     mockito-core jar explicitly as -javaagent keeps the tests warning-free and
+			     future-proof on JDK 21. `@{argLine}` preserves the JaCoCo agent options that
+			     jacoco:prepare-agent prepends to this property. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<includes>
+						<include>**/*Test.java</include>
+						<include>**/*Tests.java</include>
+					</includes>
+					<argLine>@{argLine} -javaagent:"${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar" -Xshare:off</argLine>
+				</configuration>
+			</plugin>
+
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>test</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>check</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<rule>
+									<element>BUNDLE</element>
+									<limits>
+										<limit>
+											<counter>INSTRUCTION</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>0.80</minimum>
+										</limit>
+										<!-- LINE alongside INSTRUCTION so partially covered classes
+										     cannot mask gaps that instruction counting alone hides -->
+										<limit>
+											<counter>LINE</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>0.80</minimum>
+										</limit>
+									</limits>
+								</rule>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- dependency:analyze catches used-undeclared / declared-unused artifacts — the
+			     first symptom of Spring Cloud or springdoc drift. Bootstrap-only warnings are
+			     ignored explicitly so only real drift fails the build. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>${maven-dependency-plugin.version}</version>
+				<executions>
+					<execution>
+						<id>analyze-dependencies</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>analyze</goal>
+						</goals>
+						<configuration>
+							<failOnWarning>true</failOnWarning>
+							<ignoreNonCompile>false</ignoreNonCompile>
+							<ignoredUnusedDeclaredDependencies>
+								<!-- annotation processor / build-time only -->
+								<ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-configuration-processor</ignoredUnusedDeclaredDependency>
+								<!-- runtime-only: excluded from the repackaged image, provided by the test starter -->
+								<ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-devtools</ignoredUnusedDeclaredDependency>
+								<!-- consumed through the Boot starters, not by direct imports -->
+								<ignoredUnusedDeclaredDependency>org.springframework.boot:spring-boot-starter-actuator</ignoredUnusedDeclaredDependency>
+								<!-- OpenFeign clients are discovered by annotation processing at runtime -->
+								<ignoredUnusedDeclaredDependency>org.springframework.cloud:spring-cloud-starter-openfeign</ignoredUnusedDeclaredDependency>
+								<!-- springdoc serves the OpenAPI endpoints; no direct compile-time reference -->
+								<ignoredUnusedDeclaredDependency>org.springdoc:springdoc-openapi-starter-webmvc-ui</ignoredUnusedDeclaredDependency>
+							</ignoredUnusedDeclaredDependencies>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- Software composition analysis. Non-blocking for now (failBuildOnCVSS=11 means
+			     "never fail"): it publishes the HTML/JSON report so the team can triage, and the
+			     threshold can be lowered to e.g. 7 once the baseline is clean. -->
+			<plugin>
+				<groupId>org.owasp</groupId>
+				<artifactId>dependency-check-maven</artifactId>
+				<version>${dependency-check-maven.version}</version>
+				<configuration>
+					<failBuildOnCVSS>11</failBuildOnCVSS>
+					<skipProvidedScope>false</skipProvidedScope>
+					<formats>
+						<format>HTML</format>
+						<format>JSON</format>
+					</formats>
+					<outputDirectory>${project.build.directory}/dependency-check</outputDirectory>
+				</configuration>
+				<executions>
+					<execution>
+						<id>dependency-check-report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Container image build. Replaces com.spotify:dockerfile-maven-plugin (removed).
+		     Jib is declared ONLY in this profile: no image is built by plain
+		     `mvn install` / `mvn verify`, and ${docker.image.name} (defined here) always
+		     resolves. Release pipelines must use `mvn -B -Pdocker clean verify`.
+		     No credentials in the POM: supply jib.to.auth.username/password via CI
+		     secrets or the DOCKER_* environment variables. -->
+		<profile>
+			<id>docker</id>
+			<properties>
+				<docker.image.name>${project.groupId}/${project.artifactId}:${project.version}</docker.image.name>
+				<!-- Pinned by digest in CI: -Djib.from.image=eclipse-temurin:21-jre@sha256:<digest>
+				     (obtain with `docker buildx imagetools inspect eclipse-temurin:21-jre`).
+				     The default tag is only a developer convenience. The Dockerfile builds
+				     FROM the same base image reference, so the two paths cannot drift. -->
+				<jib.from.image>eclipse-temurin:21-jre</jib.from.image>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.google.cloud.tools</groupId>
+						<artifactId>jib-maven-plugin</artifactId>
+						<version>${jib.version}</version>
+						<configuration>
+							<from>
+								<image>${jib.from.image}</image>
+							</from>
+							<to>
+								<image>${docker.image.name}</image>
+							</to>
+							<container>
+								<ports>
+									<port>8181</port>
+								</ports>
+								<jvmFlags>
+									<jvmFlag>-Djava.security.egd=file:/dev/./urandom</jvmFlag>
+								</jvmFlags>
+							</container>
+						</configuration>
+						<executions>
+							<execution>
+								<id>build-image</id>
+								<phase>package</phase>
+								<goals>
+									<goal>build</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>

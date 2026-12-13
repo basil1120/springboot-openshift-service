@@ -1,0 +1,61 @@
+name: Release image
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      jib_from_image:
+        description: 'Base image, pinned by digest (eclipse-temurin:21-jre@sha256:...)'
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish-image:
+    name: Build & push image (Jib, docker profile)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Values are passed as JVM system properties (-D) so they override the POM
+      # defaults: -Pdocker selects the Jib plugin, and the base image is pinned by
+      # digest. No credentials or image references are stored in the POM.
+      - name: Resolve release properties
+        id: props
+        env:
+          JIB_FROM_IMAGE_INPUT: ${{ inputs.jib_from_image }}
+        run: |
+          BASE_IMAGE="${JIB_FROM_IMAGE_INPUT:-${{ vars.JIB_FROM_IMAGE }}}"
+          if [ -z "$BASE_IMAGE" ]; then
+            echo "::error::No base image configured. Set the JIB_FROM_IMAGE repository variable or the jib_from_image workflow input (eclipse-temurin:21-jre@sha256:<digest>)."
+            exit 1
+          fi
+          case "$BASE_IMAGE" in
+            *@sha256:*) ;;
+            *) echo "::error::Base image must be pinned by digest (…@sha256:…), got: $BASE_IMAGE"; exit 1 ;;
+          esac
+          echo "base_image=$BASE_IMAGE" >> "$GITHUB_OUTPUT"
+
+      # `clean` drops any stale target/classes/application.yaml before packaging.
+      # `verify` re-runs the 80% JaCoCo gate on the release commit; `-Pdocker` binds Jib.
+      - name: mvn -Pdocker clean verify (build & push image)
+        run: |
+          mvn -B -ntp -Pdocker clean verify \
+            -Djib.to.image="${{ vars.DOCKER_IMAGE_NAME }}" \
+            -Djib.from.image="${{ steps.props.outputs.base_image }}"
+        env:
+          # Registry credentials come from repository/environment secrets only.
+          JIB_TO_AUTH_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          JIB_TO_AUTH_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}

@@ -1,0 +1,20 @@
+# Configuration used by the test suite so the Spring context loads without
+# external services or environment variables being present.
+server:
+  port: 0
+spring:
+  application:
+    name: organization
+  main:
+    banner-mode: "off"
+
+app:
+  version: 1.0.0-test
+
+microservices:
+  employee:
+    url: http://employee-test:8080
+  department:
+    url: http://department-test:8080
+  handler:
+    url: http://handler-test:8080
