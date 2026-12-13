@@ -1,25 +1,27 @@
 package com.sprintel.main.controllers;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+
+import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import com.sprintel.main.controllers.CommonController.MicroserviceProperties;
-import com.sprintel.main.entities.Status;
 
 @WebMvcTest(controllers = CommonController.class, properties = {
 		"microservices.department.url=http://department-test:8080",
@@ -35,32 +37,56 @@ class CommonControllerWebTest {
 	private MockMvc mockMvc;
 
 	// Boot 3.4: @MockBean is deprecated, use @MockitoBean
-	// (org.springframework.test.context.bean.override.mockito.MockitoBean)
+	// (org.springframework.test.context.bean.override.mockito.MockitoBean).
+	// RestClient (not RestTemplate) is the client stack injected into CommonController.
 	@MockitoBean
-	private RestTemplate restTemplate;
+	private RestClient restClient;
+
+	@MockitoBean
+	private RestClient.RequestHeadersUriSpec<?> getSpec;
+
+	@MockitoBean
+	private RestClient.RequestHeadersSpec<?> requestSpec;
+
+	/**
+	 * Stubs the {@code restClient.get().uri(...).exchange(...)} chain and lets the controller's
+	 * own exchange callback run against an in-memory response, so the HTTP status mapping (200 /
+	 * 502 / 500) is verified end-to-end through MockMvc.
+	 */
+	@SuppressWarnings("unchecked")
+	private void stubDownstream(HttpStatusCode status, String jsonBody) {
+		when(restClient.get()).thenReturn((RestClient.RequestHeadersUriSpec) getSpec);
+		when(getSpec.uri(anyString())).thenReturn((RestClient.RequestHeadersSpec) requestSpec);
+		when(requestSpec.exchange(any())).thenAnswer(invocation -> {
+			RestClient.RequestHeadersSpec.ExchangeFunction<?> exchange = invocation.getArgument(0);
+			MockClientHttpResponse response = new MockClientHttpResponse(
+					jsonBody == null ? new byte[0] : jsonBody.getBytes(StandardCharsets.UTF_8), status);
+			return exchange.exchange(null, response);
+		});
+	}
 
 	@Test
 	void getStatusEndpointReturnsJson() throws Exception {
 		mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/status"))
 				.andExpect(MockMvcResultMatchers.status().isOk())
 				.andExpect(MockMvcResultMatchers.jsonPath("$.statusCode").value("000"))
-				.andExpect(MockMvcResultMatchers.jsonPath("$.statusDescription").value("Success"));
+				.andExpect(MockMvcResultMatchers.jsonPath("$.statusDescription").value("Success"))
+				.andExpect(MockMvcResultMatchers.jsonPath("$.statusVersion").value("1.0.0-test"));
 	}
 
 	@Test
 	void postStatusEndpointReturnsJson() throws Exception {
-		when(restTemplate.getForEntity(anyString(), eq(Status.class)))
-				.thenReturn(ResponseEntity.ok(new Status()));
+		stubDownstream(HttpStatus.OK, "{\"statusCode\":\"000\"}");
 
 		mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/status"))
 				.andExpect(MockMvcResultMatchers.status().isOk())
-				.andExpect(MockMvcResultMatchers.jsonPath("$.statusCode").value("200"));
+				.andExpect(MockMvcResultMatchers.jsonPath("$.statusCode").value("000"))
+				.andExpect(MockMvcResultMatchers.jsonPath("$.statusDescription").value("Success"));
 	}
 
 	@Test
-	void postStatusMapsNon2xxDownstreamTo5xx() throws Exception {
-		when(restTemplate.getForEntity(anyString(), eq(Status.class)))
-				.thenReturn(ResponseEntity.status(HttpStatus.NO_CONTENT).build());
+	void postStatusMapsEmpty2xxDownstreamToBadGateway() throws Exception {
+		stubDownstream(HttpStatus.NO_CONTENT, null);
 
 		mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/status"))
 				.andExpect(MockMvcResultMatchers.status().isBadGateway())
@@ -68,10 +94,10 @@ class CommonControllerWebTest {
 	}
 
 	@Test
-	void postStatusMapsDownstreamFailureTo5xx() throws Exception {
-		when(restTemplate.getForEntity(anyString(), eq(Status.class)))
-				.thenThrow(new ResourceAccessException("connection refused"));
-
+	void postStatusMapsDownstreamFailureTo500() throws Exception {
+		when(restClient.get()).thenReturn((RestClient.RequestHeadersUriSpec) getSpec);
+		when(getSpec.uri(anyString())).thenReturn((RestClient.RequestHeadersSpec) requestSpec);
+		when(requestSpec.exchange(any())).thenThrow(new ResourceAccessException("connection refused"));
 		// no more 200-with-empty-body: downstream failures surface as 5xx
 		mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/status"))
 				.andExpect(MockMvcResultMatchers.status().isInternalServerError())

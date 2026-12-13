@@ -3,16 +3,10 @@ server:
 spring:
   application:
     name: organization
-  cloud:
-    openfeign:
-      client:
-        config:
-          default:
-            # Single source of truth: the same app.http.client.* values drive the
-            # RestTemplate bean (RestTemplateConfig) and every OpenFeign client.
-            connect-timeout: ${app.http.client.connect-timeout-ms}
-            read-timeout: ${app.http.client.read-timeout-ms}
-            logger-level: basic
+  # spring.cloud.openfeign.* was removed together with spring-cloud-starter-openfeign: the
+  # project declares no @FeignClient, so the keys only configured a client stack that never
+  # ran. The enforcer bans re-adding the starter. Outbound HTTP goes through the RestClient
+  # bean (RestClientConfig) with the app.http.client.* timeouts below.
 
 # Springdoc (replaces Springfox) - top-level springdoc namespace.
 # Swagger UI: /swagger-ui.html   OpenAPI JSON: /v3/api-docs
@@ -28,15 +22,14 @@ springdoc:
 # Application/API version, previously hard-coded in HandlerApplication.
 app:
   version: 1.0.0
-  # Outbound HTTP timeouts shared by RestTemplate and OpenFeign. Change these two values and
-  # both client stacks follow; the "*-ms" twins exist only because the OpenFeign properties
-  # expect plain milliseconds.
+  # Outbound HTTP timeouts. Single source of truth: RestClientConfig binds these two values as
+  # java.time.Duration through HttpClientTimeouts and builds the request factory from them, so
+  # no client stack can drift away from the configured values. The former derived
+  # *-ms twins (consumed only by the removed OpenFeign properties) are gone.
   http:
     client:
       connect-timeout: 3s
       read-timeout: 3s
-      connect-timeout-ms: 3000
-      read-timeout-ms: 3000
   cors:
     # Explicit, validated allow-list (referenced from CommonController via
     # @CrossOrigin("${app.cors.allowed-origins}")). Declared as a YAML list so a malformed
@@ -45,12 +38,11 @@ app:
     # APP_CORS_ALLOWED_ORIGINS=https://portal.example.com,https://admin.example.com
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8181}
 
-# Required environment variables (Kubernetes service names) with local defaults:
-#   EMPLOYEE_SERVICE, DEPARTMENT_SERVICE, HANDLER_SERVICE
+# Downstream service base URL. Only microservices.department.url is bound (see
+# CommonController.MicroserviceProperties): the former microservices.employee.url and
+# microservices.handler.url keys were removed because nothing read them — an unbound key is a
+# silent misconfiguration (setting EMPLOYEE_SERVICE/HANDLER_SERVICE changed nothing).
+# Add the key and the matching Service field together if a service is introduced.
 microservices:
-  employee:
-    url: http://${EMPLOYEE_SERVICE:localhost}:8080
   department:
     url: http://${DEPARTMENT_SERVICE:localhost}:8080
-  handler:
-    url: http://${HANDLER_SERVICE:localhost}:8080

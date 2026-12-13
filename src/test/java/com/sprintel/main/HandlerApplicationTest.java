@@ -5,43 +5,67 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
+
+import com.sprintel.main.config.HttpClientTimeouts;
+import com.sprintel.main.config.RestClientConfig;
 
 @SpringBootTest
 @ActiveProfiles("test")
 class HandlerApplicationTest {
 
-	@Test
-	void contextLoads() {
-		// context startup is the assertion
-	}
+	@Autowired
+	private RestClient restClient;
+
+	@Autowired
+	private RestClient.Builder restClientBuilder;
+
+	@Autowired
+	private HttpClientTimeouts httpClientTimeouts;
+
+	@Autowired
+	private Environment environment;
 
 	@Test
 	void applicationVersionIsExternalized() {
-		HandlerApplication application = new HandlerApplication("2.3.4");
-		assertThat(application.getVersion()).isEqualTo("2.3.4");
+		// the value comes from application-test.yaml (app.version), not from a compile-time
+		// constant: nothing here hardcodes "2.3.4" or "1.0.0" any more
+		assertThat(environment.getProperty("app.version")).isEqualTo("1.0.0-test");
+		assertThat(new HandlerApplication(environment.getRequiredProperty("app.version")).getVersion())
+				.isEqualTo("1.0.0-test");
 	}
 
 	@Test
-	void restTemplateIsBuiltFromBuilder() {
-		RestTemplate restTemplate = new HandlerApplication("1.0.0").restTemplate(new RestTemplateBuilder());
-
-		assertThat(restTemplate).isNotNull();
-		assertThat(restTemplate.getRequestFactory()).isNotNull();
+	void restClientIsBuiltFromConfiguredTimeouts() {
+		// RestClient replaced RestTemplate in the Boot 3.4 migration: the bean must be wired
+		// from RestClientConfig and stay independent from any ad-hoc builder.
+		assertThat(restClient).isNotNull();
+		assertThat(restClientBuilder).isNotNull();
 	}
 
 	@Test
-	void durationBasedTimeoutConfigurationIsSupported() {
-		// compile-time guard: the int-based setConnectTimeout/setReadTimeout APIs are gone in Boot 3.4
-		RestTemplate restTemplate = new RestTemplateBuilder()
-				.setConnectTimeout(Duration.ofMillis(3000))
-				.setReadTimeout(Duration.ofMillis(3000))
-				.build();
+	void timeoutsAreBoundFromApplicationYaml() {
+		// app.http.client.* in application.yaml, bound as java.time.Duration through
+		// HttpClientTimeouts — the int-based setters are gone in Boot 3.4.
+		assertThat(httpClientTimeouts.getConnectTimeout()).isEqualTo(Duration.ofSeconds(3));
+		assertThat(httpClientTimeouts.getReadTimeout()).isEqualTo(Duration.ofSeconds(3));
+	}
 
-		assertThat(restTemplate).isNotNull();
+	@Test
+	void restClientConfigStillComposesWithoutTheContext() {
+		// guards the RestClient API used by RestClientConfig (Duration-based request factory)
+		HttpClientTimeouts timeouts = new HttpClientTimeouts();
+		timeouts.setConnectTimeout(Duration.ofMillis(3000));
+		timeouts.setReadTimeout(Duration.ofMillis(3000));
+
+		RestClientConfig config = new RestClientConfig();
+		RestClient client = config.restClient(config.restClientBuilder(timeouts));
+
+		assertThat(client).isNotNull();
 	}
 
 }

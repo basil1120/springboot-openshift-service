@@ -12,9 +12,5 @@ app:
   version: 1.0.0-test
 
 microservices:
-  employee:
-    url: http://employee-test:8080
   department:
     url: http://department-test:8080
-  handler:
-    url: http://handler-test:8080

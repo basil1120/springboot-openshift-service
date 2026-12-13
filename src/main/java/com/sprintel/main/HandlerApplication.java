@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
-import org.springframework.cloud.openfeign.EnableFeignClients;
 
 /**
  * Application entry point.
@@ -14,12 +13,15 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  * Springfox {@code @EnableSwagger2}, {@code Docket} and {@code UiConfiguration} beans have
  * been removed.</p>
  *
- * <p>The {@code RestTemplate} bean and its timeouts live in
- * {@code com.sprintel.main.config.RestTemplateConfig} / {@code HttpClientTimeouts}; this
+ * <p>The {@code RestClient} bean and its timeouts live in
+ * {@code com.sprintel.main.config.RestClientConfig} / {@code HttpClientTimeouts}; this
  * class only bootstraps the context.</p>
+ *
+ * <p>{@code @EnableFeignClients} was removed together with
+ * {@code spring-cloud-starter-openfeign}: the project declares no {@code @FeignClient}
+ * interface, so the annotation had nothing to register.</p>
  */
 @SpringBootApplication
-@EnableFeignClients
 @ConfigurationPropertiesScan
 public class HandlerApplication {
 
