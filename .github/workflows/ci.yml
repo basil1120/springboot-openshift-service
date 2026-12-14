@@ -68,5 +68,5 @@ jobs:
       - name: Assert Spring Cloud / springdoc versions
         run: |
           mvn -B -ntp help:evaluate -Dexpression=spring-cloud.version -q -DforceStdout | grep -qx '2024.0.1'
-          mvn -B -ntp help:evaluate -Dexpression=springdoc.version -q -DforceStdout | grep -qx '2.8.6'
+          mvn -B -ntp help:evaluate -Dexpression=springdoc.version -q -DforceStdout | grep -qx '2.8.8'
           mvn -B -ntp help:evaluate -Dexpression=java.version -q -DforceStdout | grep -qx '21'
