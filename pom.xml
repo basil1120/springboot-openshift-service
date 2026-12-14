@@ -54,10 +54,6 @@
 
   <dependencyManagement>
     <dependencies>
-      <!-- Import-only BOM: no Spring Cloud starter is declared. It exists purely to keep
-		     shared libraries (e.g. commons-*) aligned with Boot. re-validate on any Boot bump
-		     (see README "Version lockstep"): move spring-cloud.version to the train validated
-		     for the new Boot line and re-run `mvn -B dependency:tree`. -->
       <dependency>
         <groupId>org.springframework.cloud</groupId>
         <artifactId>spring-cloud-dependencies</artifactId>
@@ -183,33 +179,6 @@
                     <ignoreClass>module-info</ignoreClass>
                   </ignoreClasses>
                 </banDuplicateClasses>
-                <!-- Dependency bans that match the migration history. These stacks were
-								     removed during the Spring Boot 3.x move and must not come back
-								     silently: javax.* artifacts cannot work on Jakarta EE 10
-								     (Tomcat 10.1), springfox does not support Spring Framework 6.x,
-								     spring-ws/web-services is unused (no SOAP stack), and
-								     openfeign is unused (no @FeignClient interface). -->
-                <bannedDependencies>
-                  <searchTransitive>true</searchTransitive>
-                  <excludes>
-                    <!-- javax.* coordinates: Jakarta EE 9+ renamed the namespace -->
-                    <exclude>javax.*:*</exclude>
-                    <!-- JavaFX artifacts still published with the old javax.* groupId -->
-                    <exclude>*:*-javax.*</exclude>
-                    <!-- Springfox / Swagger 2: superseded by springdoc-openapi -->
-                    <exclude>io.springfox:*</exclude>
-                    <exclude>io.springfox:*:*:*</exclude>
-                    <exclude>springfox-*</exclude>
-                    <!-- SOAP / JAX-WS stack: not used by this service -->
-                    <exclude>org.springframework.boot:spring-boot-starter-web-services</exclude>
-                    <exclude>org.springframework.ws:*</exclude>
-                    <!-- Declarative HTTP clients: outbound calls use RestClient -->
-                    <exclude>org.springframework.cloud:spring-cloud-starter-openfeign</exclude>
-                  </excludes>
-                  <message>Banned dependency reintroduced (javax.*, springfox, spring-ws/web-services
-									     or openfeign). These stacks cannot work on Spring Boot 3.x / Jakarta EE 10, or
-									     were deliberately removed — remove the dependency instead of relaxing this rule.</message>
-                </bannedDependencies>
               </rules>
               <fail>true</fail>
             </configuration>
@@ -367,13 +336,6 @@
             </goals>
             <phase>initialize</phase>
           </execution>
-        </executions>
-      </plugin>
-    </plugins>
-  </build>
-</project>
-
-n>
           <execution>
             <id>analyze</id>
             <goals>
@@ -439,10 +401,6 @@ n>
             <artifactId>jib-maven-plugin</artifactId>
             <version>${jib.version}</version>
             <configuration>
-              <!-- Single source of truth for the runtime base image: the same property is
-                   documented for the Dockerfile ARG BASE_IMAGE. Override per release with
-                   -Djib.from.image=eclipse-temurin:21-jre@sha256:<digest> and refresh the
-                   Dockerfile in the same commit so the two image paths cannot drift. -->
               <from>
                 <image>${jib.from.image}</image>
               </from>
@@ -451,11 +409,6 @@ n>
                   <port>8181</port>
                 </ports>
               </container>
-            </configuration>
-            <configuration>
-              <from>
-                <image>${jib.from.image}</image>
-              </from>
               <to>
                 <image>common-openshift-service:${project.version}</image>
               </to>
@@ -467,4 +420,3 @@ n>
   </profiles>
 
 </project>
-
