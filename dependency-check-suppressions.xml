@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Suppression file referenced by the OWASP dependency-check-maven plugin
+  (pom.xml -> org.owasp:dependency-check-maven -> <suppressionFiles>).
+
+  The document is intentionally empty: reviewed false positives are added here instead of
+  raising <failBuildOnCVSS>, so any new high/critical finding still fails `mvn verify`.
+
+  Template for an entry (always include the review rationale and a re-check date):
+
+  <suppress until="2025-12-31Z">
+    <notes><![CDATA[
+      CVE-YYYY-NNNNN is a false positive: the flagged code path is not reachable from this
+      application (package is only used at compile time). Reviewed YYYY-MM-DD.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/group/artifact@.*$</packageUrl>
+    <cve>CVE-YYYY-NNNNN</cve>
+  </suppress>
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>

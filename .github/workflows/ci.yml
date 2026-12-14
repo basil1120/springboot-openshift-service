@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & verify (Java 21)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # `clean` is mandatory: a stale target/classes/application.yaml from an earlier
+      # build must never be packaged or used to run tests.
+      # `verify` runs the test suite AND the JaCoCo `check` goal, which fails the build
+      # below the 80% INSTRUCTION / LINE coverage gate defined in pom.xml.
+      - name: mvn clean verify
+        run: mvn -B -ntp clean verify
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+
+  dependency-lockstep:
+    name: Dependency lockstep check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Guard the Spring Boot / Spring Cloud / springdoc lockstep: fail if a removed
+      # starter (springfox, web-services, dockerfile-maven-plugin) sneaks back in, or if
+      # an javax.* dependency is reintroduced.
+      - name: Assert removed dependencies are absent
+        run: |
+          mvn -B -ntp dependency:tree -DoutputFile=target/dependency-tree.txt
+          if grep -Ei 'springfox|spring-boot-starter-web-services|dockerfile-maven-plugin|javax\.' target/dependency-tree.txt; then
+            echo "::error::Removed dependency (springfox / web-services / dockerfile plugin / javax.*) is present again"
+            exit 1
+          fi
+
+      - name: Assert Spring Cloud / springdoc versions
+        run: |
+          mvn -B -ntp help:evaluate -Dexpression=spring-cloud.version -q -DforceStdout | grep -qx '2024.0.1'
+          mvn -B -ntp help:evaluate -Dexpression=springdoc.version -q -DforceStdout | grep -qx '2.8.6'
+          mvn -B -ntp help:evaluate -Dexpression=java.version -q -DforceStdout | grep -qx '21'

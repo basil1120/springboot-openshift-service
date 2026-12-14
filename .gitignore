@@ -1,8 +1,20 @@
 HELP.md
+# Maven build output. Never commit it: a stale target/classes/application.yaml would
+# shadow src/main/resources/application.yaml in packaged/test runs. CI always runs
+# `mvn clean ...` so no build output is reused between runs.
 target/
 !.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+
+### Build artifacts ###
+# Output of `mvn compile/package`: never commit classes, jars, reports or
+# maven-status listings (they mask dependency/version drift in diffs).
+*.class
+*.jar
+!mvnw
+!maven-wrapper.jar
+*.war
+*.ear
+*.nar
 
 ### STS ###
 .apt_generated
@@ -19,6 +31,9 @@ target/
 *.iml
 *.ipr
 
+### Eclipse/OS ###
+.DS_Store
+
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/
@@ -26,8 +41,6 @@ target/
 /nbdist/
 /.nb-gradle/
 build/
-!**/src/main/**/build/
-!**/src/test/**/build/
 
 ### VS Code ###
 .vscode/
