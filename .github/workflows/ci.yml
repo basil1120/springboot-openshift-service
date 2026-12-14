@@ -54,9 +54,8 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # Guard the Spring Boot / Spring Cloud / springdoc lockstep: fail if a removed
-      # starter (springfox, web-services, dockerfile-maven-plugin) sneaks back in, or if
-      # an javax.* dependency is reintroduced.
+      # Guard against a removed starter (springfox, web-services, dockerfile-maven-plugin)
+      # or an javax.* dependency being reintroduced.
       - name: Assert removed dependencies are absent
         run: |
           mvn -B -ntp dependency:tree -DoutputFile=target/dependency-tree.txt
@@ -65,8 +64,37 @@ jobs:
             exit 1
           fi
 
-      - name: Assert Spring Cloud / springdoc versions
+      # Guard the Spring Boot / Spring Cloud / springdoc lockstep without hardcoding
+      # version numbers here: the expected values are read from pom.xml properties, so
+      # bumping a version in the pom can never drift out of sync with this check. Only
+      # the JDK level (21) and the Spring Cloud release train (2024.0.x) are pinned.
+      - name: Assert Spring Cloud / springdoc lockstep (pom-driven)
         run: |
-          mvn -B -ntp help:evaluate -Dexpression=spring-cloud.version -q -DforceStdout | grep -qx '2024.0.1'
-          mvn -B -ntp help:evaluate -Dexpression=springdoc.version -q -DforceStdout | grep -qx '2.8.8'
-          mvn -B -ntp help:evaluate -Dexpression=java.version -q -DforceStdout | grep -qx '21'
+          set -euo pipefail
+          cloud=$(mvn -B -ntp help:evaluate -Dexpression=spring-cloud.version -q -DforceStdout | tr -d '\r\n' | xargs)
+          doc=$(mvn -B -ntp help:evaluate -Dexpression=springdoc.version -q -DforceStdout | tr -d '\r\n' | xargs)
+          release=$(mvn -B -ntp help:evaluate -Dexpression=maven.compiler.release -q -DforceStdout | tr -d '\r\n' | xargs)
+          echo "spring-cloud.version=$cloud"
+          echo "springdoc.version=$doc"
+          echo "maven.compiler.release=$release"
+
+          # JDK 21 is the hard compatibility pin for this project (maven.compiler.release is
+          # the pom-declared bytecode level; `java.version` is avoided because it resolves to
+          # the JVM running Maven, e.g. 21.0.6, rather than the project's target).
+          [ "$release" = "21" ] || { echo "::error::maven.compiler.release must be 21, got '$release'"; exit 1; }
+
+          # Spring Cloud must stay on the 2024.0.x release train (Spring Boot 3.4 lockstep).
+          case "$cloud" in
+            2024.0.*) : ;;
+            *) echo "::error::spring-cloud.version must be a 2024.0.x release train, got '$cloud'"; exit 1 ;;
+          esac
+
+          # The resolved springdoc jar must match <springdoc.version>, so the pom property
+          # and the actual dependency graph can never drift apart.
+          mvn -B -ntp dependency:tree -DoutputFile=target/dependency-tree.txt
+          resolved=$(grep -Eo 'org.springdoc:springdoc-openapi-starter-webmvc-ui:jar:[0-9.]+' target/dependency-tree.txt | head -1)
+          [ "$resolved" = "org.springdoc:springdoc-openapi-starter-webmvc-ui:jar:$doc" ] || {
+            echo "::error::resolved springdoc version ($resolved) does not match <springdoc.version> ($doc)"
+            exit 1
+          }
+          echo "springdoc resolved version matches the pom property ($doc)"
