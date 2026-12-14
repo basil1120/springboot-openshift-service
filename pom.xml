@@ -1,423 +1,417 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-	<modelVersion>4.0.0</modelVersion>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
 
-	<parent>
-		<groupId>org.springframework.boot</groupId>
-		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>3.4.3</version>
-		<relativePath/> <!-- lookup parent from repository -->
-	</parent>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.4.3</version>
+    <relativePath/>
+    <!-- lookup parent from repository -->
+  </parent>
 
-	<groupId>com.sprintel.main</groupId>
-	<artifactId>common-openshift-service</artifactId>
-	<version>0.0.1</version>
-	<name>common-openshift-service</name>
-	<description>common-openshift-service</description>
+  <groupId>com.sprintel.main</groupId>
+  <artifactId>common-openshift-service</artifactId>
+  <version>0.0.1</version>
+  <name>common-openshift-service</name>
+  <description>common-openshift-service</description>
 
-	<!-- This file is also checked by Spotless (sortPom); keep the element order stable. -->
-	<build>
-		<plugins>
-			<!-- Toolchain / dependency-graph enforcement: JDK 21 only (release 21 bytecode) and
-			     Maven 3.9+. Fails fast at `validate` instead of producing confusing
-			     compile/test errors.
-
-			     IMPORTANT: this plugin and its enforcer-api / enforcer-rules companions must
-			     ALL come from the single version managed by spring-boot-starter-parent.
-			     Do not add a <version> here, do not add a
-			     <maven-enforcer-plugin.version> property, and do not declare enforcer-api /
-			     maven-enforcer-rules in <dependencies>: mixing a separately versioned
-			     enforcer-rules with the plugin's own enforcer-api makes the plugin fail at
-			     `validate` with
-			     "Failed to create enforcer rules with name: banDuplicateClasses or for class:
-			     org.apache.maven.plugins.enforcer.BanDuplicateClasses". -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-enforcer-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>enforce-toolchain-and-convergence</id>
-						<phase>validate</phase>
-						<goals>
-							<goal>enforce</goal>
-						</goals>
-						<configuration>
-							<rules>
-								<requireJavaVersion>
-									<version>[21,22)</version>
-									<message>JDK 21 is required (java.version=21 / release 21).</message>
-								</requireJavaVersion>
-								<requireMavenVersion>
-									<version>[3.9,)</version>
-									<message>Maven 3.9 or newer is required.</message>
-								</requireMavenVersion>
-								<!-- Pins the transitive dependency graph of the declared GAs: fails as
-								     soon as a Boot / Spring Cloud / springdoc bump drags a higher or
-								     unexpected version of a managed library in. -->
-								<requireUpperBoundDeps/>
-								<!-- Spring Boot / Spring Cloud / springdoc drift detection: fails when
-								     the resolved graph contains two versions of the same GA. -->
-								<dependencyConvergence/>
-								<!-- No class may be present in more than one artifact (split packages
-								     across Boot/Cloud/springdoc jars). Uses the built-in rule of the
-								     parent-managed enforcer plugin; see the note above. -->
-								<banDuplicateClasses>
-									<findAllDuplicates>true</findAllDuplicates>
-									<ignoreClasses>
-										<ignoreClass>module-info</ignoreClass>
-									</ignoreClasses>
-								</banDuplicateClasses>
-								<bannedDependencies>
-									<excludes>
-										<!-- Removed during the migration: never let them come back -->
-										<exclude>io.springfox:*</exclude>
-										<exclude>*:spring-boot-starter-web-services</exclude>
-										<!-- removed: dead OpenFeign client stack, nothing declares a @FeignClient -->
-										<exclude>org.springframework.cloud:spring-cloud-starter-openfeign</exclude>
-										<!-- removed: Springfox (javax-based) is gone, never let it return -->
-										<exclude>*:*:*-javax.*</exclude>
-									</excludes>
-								</bannedDependencies>
-							</rules>
-							<fail>true</fail>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-
-			<!-- Formatting is enforced (not just suggested): google-java-format via Spotless,
-			     bound to process-sources so `mvn verify` fails on unformatted sources.
-			     `mvn spotless:apply` fixes the files. -->
-			<plugin>
-				<groupId>com.diffplug.spotless</groupId>
-				<artifactId>spotless-maven-plugin</artifactId>
-				<version>${spotless-maven-plugin.version}</version>
-				<configuration>
-					<java>
-						<includes>
-							<include>src/main/java/**/*.java</include>
-							<include>src/test/java/**/*.java</include>
-						</includes>
-						<googleJavaFormat>
-							<version>${google-java-format.version}</version>
-							<style>AOSP</style>
-						</googleJavaFormat>
-						<removeUnusedImports/>
-						<trimTrailingWhitespace/>
-						<endWithNewline/>
-					</java>
-					<pom>
-						<includes>
-							<include>pom.xml</include>
-						</includes>
-						<sortPom>
-							<expandEmptyElements>false</expandEmptyElements>
-						</sortPom>
-					</pom>
-				</configuration>
-				<executions>
-					<execution>
-						<id>spotless-check</id>
-						<phase>process-sources</phase>
-						<goals>
-							<goal>check</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-
-			<plugin>
-				<groupId>org.springframework.boot</groupId>
-				<artifactId>spring-boot-maven-plugin</artifactId>
-				<configuration>
-					<excludes>
-						<!-- keep devtools out of the production image -->
-						<exclude>
-							<groupId>org.springframework.boot</groupId>
-							<artifactId>spring-boot-devtools</artifactId>
-						</exclude>
-					</excludes>
-				</configuration>
-			</plugin>
-
-			<!-- release=21 is the single source of truth for the bytecode level; java.version=21
-			     (properties above) keeps the Boot parent's defaults in step with it.
-			     Do not reintroduce 1.x/8/11/17 <source>/<target> overrides. -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<configuration>
-					<release>21</release>
-				</configuration>
-			</plugin>
-
-			<!-- `@{argLine}` preserves the JaCoCo agent options that jacoco:prepare-agent
-			     prepends to this property. Mockito's Byte Buddy agent is attached explicitly
-			     (see the mockito-agent profile below) instead of relying on the deprecated
-			     dynamic self-attach (JDK 21 warns, JDK 22+ refuses it by default). -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-surefire-plugin</artifactId>
-				<configuration>
-					<includes>
-						<include>**/*Test.java</include>
-						<include>**/*Tests.java</include>
-					</includes>
-					<argLine>@{argLine} -Xshare:off</argLine>
-				</configuration>
-			</plugin>
-
-			<plugin>
-				<groupId>org.jacoco</groupId>
-				<artifactId>jacoco-maven-plugin</artifactId>
-				<version>${jacoco.version}</version>
-				<executions>
-					<execution>
-						<id>prepare-agent</id>
-						<goals>
-							<goal>prepare-agent</goal>
-						</goals>
-					</execution>
-					<execution>
-						<id>report</id>
-						<phase>test</phase>
-						<goals>
-							<goal>report</goal>
-						</goals>
-					</execution>
-					<execution>
-						<id>check</id>
-						<phase>verify</phase>
-						<goals>
-							<goal>check</goal>
-						</goals>
-						<configuration>
-							<rules>
-								<rule>
-									<element>BUNDLE</element>
-									<limits>
-										<limit>
-											<counter>INSTRUCTION</counter>
-											<value>COVEREDRATIO</value>
-											<minimum>0.80</minimum>
-										</limit>
-										<!-- LINE alongside INSTRUCTION so partially covered classes
-										     cannot mask gaps that instruction counting alone hides -->
-										<limit>
-											<counter>LINE</counter>
-											<value>COVEREDRATIO</value>
-											<minimum>0.80</minimum>
-										</limit>
-									</limits>
-								</rule>
-							</rules>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-
-			<!-- dependency:properties resolves artifact coordinates against the graph the build
-			     actually produced and exposes them as ${group:artifact:type} properties, which
-			     keeps the Surefire Mockito -javaagent path independent of the local repository
-			     location. dependency:analyze catches used-undeclared / unused-declared
-			     dependencies. -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-dependency-plugin</artifactId>
-				<version>${maven-dependency-plugin.version}</version>
-				<executions>
-					<execution>
-						<id>resolve-mockito-agent</id>
-						<phase>initialize</phase>
-						<goals>
-							<goal>properties</goal>
-						</goals>
-					</execution>
-					<execution>
-						<id>analyze</id>
-						<phase>verify</phase>
-						<goals>
-							<goal>analyze</goal>
-						</goals>
-						<configuration>
-							<failOnWarning>true</failOnWarning>
-							<ignoreNonCompile>true</ignoreNonCompile>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-
-			<!-- OWASP dependency-check: reviewed findings are suppressed in
-			     dependency-check-suppressions.xml instead of raising failBuildOnCVSS. -->
-			<plugin>
-				<groupId>org.owasp</groupId>
-				<artifactId>dependency-check-maven</artifactId>
-				<version>${dependency-check-maven.version}</version>
-				<configuration>
-					<suppressionFiles>
-						<suppressionFile>${dependency-check.suppressionFile}</suppressionFile>
-					</suppressionFiles>
-					<failBuildOnCVSS>7</failBuildOnCVSS>
-				</configuration>
-			</plugin>
-		</plugins>
-	</build>
-
-	<profiles>
-		<!-- Attaches the resolved mockito-core jar as -javaagent on JDK 21+. Activates only
-		     when the initialize-phase dependency:properties binding above has populated
-		     ${mockito.agent.path}; a run that skips the lifecycle (e.g. `mvn surefire:test`)
-		     therefore fails loudly instead of silently starting tests without the agent. -->
-		<profile>
-			<id>mockito-agent</id>
-			<activation>
-				<property>
-					<name>mockito.agent.path</name>
-				</property>
-			</activation>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>org.apache.maven.plugins</groupId>
-						<artifactId>maven-surefire-plugin</artifactId>
-						<configuration>
-							<argLine>@{argLine} -Xshare:off -javaagent:${mockito.agent.path}</argLine>
-						</configuration>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-
-		<!-- Container image build through Jib (no Docker daemon needed). -->
-		<profile>
-			<id>docker</id>
-			<build>
-				<plugins>
-					<plugin>
-						<groupId>com.google.cloud.tools</groupId>
-						<artifactId>jib-maven-plugin</artifactId>
-						<version>${jib.version}</version>
-						<configuration>
-							<from>
-								<image>${jib.from.image}</image>
-							</from>
-							<to>
-								<image>common-openshift-service:${project.version}</image>
-							</to>
-						</configuration>
-					</plugin>
-				</plugins>
-			</build>
-		</profile>
-	</profiles>
-
-	<properties>
-		<java.version>21</java.version>
-		<maven.compiler.release>21</maven.compiler.release>
-		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<!-- Reproducible builds: pins the timestamps written into jar/zip entries so two
+  <properties>
+    <java.version>21</java.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Reproducible builds: pins the timestamps written into jar/zip entries so two
 		     builds of the same commit produce byte-identical archives. CI overrides it with
 		     the commit time (-Dproject.build.outputTimestamp=<commit ISO-8601>). -->
-		<project.build.outputTimestamp>2025-01-01T00:00:00Z</project.build.outputTimestamp>
-		<!-- Reviewed false positives for the OWASP dependency-check run below. The file is
+    <project.build.outputTimestamp>2025-01-01T00:00:00Z</project.build.outputTimestamp>
+    <!-- Reviewed false positives for the OWASP dependency-check run below. The file is
 		     checked in (dependency-check-suppressions.xml). -->
-		<dependency-check.suppressionFile>${project.basedir}/dependency-check-suppressions.xml</dependency-check.suppressionFile>
-		<!-- Spring Cloud 2024.0.x is the release train validated against Spring Boot 3.4.x.
+    <dependency-check.suppressionFile>${project.basedir}/dependency-check-suppressions.xml</dependency-check.suppressionFile>
+    <!-- Spring Cloud 2024.0.x is the release train validated against Spring Boot 3.4.x.
 		     Keep the two in lockstep. -->
-		<spring-cloud.version>2024.0.1</spring-cloud.version>
-		<!-- Springdoc 2.8.x is the line built for Spring Framework 6.2 / Spring Boot 3.4. -->
-		<springdoc.version>2.8.8</springdoc.version>
-		<jib.version>3.4.4</jib.version>
-		<jacoco.version>0.8.12</jacoco.version>
-		<!-- Do not add a <maven-enforcer-plugin.version> property here: the Boot parent
-		     already manages the enforcer plugin at a version whose enforcer-api can
-		     instantiate the built-in banDuplicateClasses rule. -->
-		<maven-dependency-plugin.version>3.8.1</maven-dependency-plugin.version>
-		<spotless-maven-plugin.version>2.44.2</spotless-maven-plugin.version>
-		<google-java-format.version>1.25.2</google-java-format.version>
-		<dependency-check-maven.version>12.1.0</dependency-check-maven.version>
-		<!-- Absolute path of the mockito-core jar, resolved at build time by
+    <spring-cloud.version>2024.0.1</spring-cloud.version>
+    <!-- Springdoc 2.8.x is the line built for Spring Framework 6.2 / Spring Boot 3.4. -->
+    <springdoc.version>2.8.8</springdoc.version>
+    <jib.version>3.4.4</jib.version>
+    <jacoco.version>0.8.12</jacoco.version>
+    <!-- Do not add a <maven-enforcer-plugin.version> property here: the Boot parent
+		     already manages the enforcer plugin version. banDuplicateClasses is supplied
+		     separately by the extra-enforcer-rules plugin dependency declared above. -->
+    <maven-dependency-plugin.version>3.8.1</maven-dependency-plugin.version>
+    <spotless-maven-plugin.version>2.44.2</spotless-maven-plugin.version>
+    <google-java-format.version>1.25.2</google-java-format.version>
+    <dependency-check-maven.version>12.1.0</dependency-check-maven.version>
+    <!-- Absolute path of the mockito-core jar, resolved at build time by
 		     maven-dependency-plugin:properties (execution resolve-mockito-agent, bound to
 		     `initialize`) and consumed by the mockito-agent profile. Deliberately empty so an
 		     unresolved run fails loudly instead of degrading silently. -->
-		<mockito.agent.path></mockito.agent.path>
-		<argLine></argLine>
-		<!-- Runtime base image, shared by the Jib plugin (docker profile) and the Dockerfile,
+    <mockito.agent.path/>
+    <argLine/>
+    <!-- Runtime base image, shared by the Jib plugin (docker profile) and the Dockerfile,
 		     pinned by digest. Overridable with -Djib.from.image=... . -->
-		<jib.from.image>eclipse-temurin:21-jre@sha256:346a5d02b6dcd4fae420449af9fabb2ae1fb5d0ac2e301530d33ab7d0bd95c47</jib.from.image>
-	</properties>
+    <jib.from.image>eclipse-temurin:21-jre@sha256:346a5d02b6dcd4fae420449af9fabb2ae1fb5d0ac2e301530d33ab7d0bd95c47</jib.from.image>
+  </properties>
 
-	<dependencyManagement>
-		<dependencies>
-			<dependency>
-				<groupId>org.springframework.cloud</groupId>
-				<artifactId>spring-cloud-dependencies</artifactId>
-				<version>${spring-cloud.version}</version>
-				<type>pom</type>
-				<scope>import</scope>
-			</dependency>
-		</dependencies>
-	</dependencyManagement>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-dependencies</artifactId>
+        <version>${spring-cloud.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
-	<dependencies>
+  <dependencies>
 
-		<!--
+    <!--
 		  org.springframework.cloud:spring-cloud-starter-openfeign was removed: the codebase
 		  declares no @FeignClient interface. Outbound HTTP calls go through the RestClient
 		  bean; Feign can be reintroduced together with the first real client.
 		-->
 
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
-		</dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
 
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web</artifactId>
-		</dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
 
-		<!--
+    <!--
 		  org.springframework.boot:spring-boot-starter-web-services (SOAP / JAX-WS) was removed:
 		  the codebase contains no javax/jakarta.jws, jakarta.xml.ws or org.springframework.ws
 		  imports.
 		-->
 
-		<!-- Replaces springfox-swagger2 / springfox-swagger-ui (removed) -->
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>${springdoc.version}</version>
-		</dependency>
+    <!-- Replaces springfox-swagger2 / springfox-swagger-ui (removed) -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>${springdoc.version}</version>
+    </dependency>
 
-		<!-- runtime + optional: excluded from the repackaged jar in spring-boot-maven-plugin -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-devtools</artifactId>
-			<scope>runtime</scope>
-			<optional>true</optional>
-		</dependency>
+    <!-- runtime + optional: excluded from the repackaged jar in spring-boot-maven-plugin -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-devtools</artifactId>
+      <scope>runtime</scope>
+      <optional>true</optional>
+    </dependency>
 
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-configuration-processor</artifactId>
-			<optional>true</optional>
-		</dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-configuration-processor</artifactId>
+      <optional>true</optional>
+    </dependency>
 
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
-			<scope>test</scope>
-			<exclusions>
-				<!-- JUnit 5 only: vintage engine removed -->
-				<exclusion>
-					<groupId>org.junit.vintage</groupId>
-					<artifactId>junit-vintage-engine</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+      <exclusions>
+        <!-- JUnit 5 only: vintage engine removed -->
+        <exclusion>
+          <groupId>org.junit.vintage</groupId>
+          <artifactId>junit-vintage-engine</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
 
-	</dependencies>
+  </dependencies>
+
+  <!-- This file is also checked by Spotless (sortPom); keep the element order stable. -->
+  <build>
+    <plugins>
+      <!-- Toolchain / dependency-graph enforcement: JDK 21 only (release 21 bytecode) and
+			     Maven 3.9+. Fails fast at `validate` instead of producing confusing
+			     compile/test errors.
+
+			     IMPORTANT: `banDuplicateClasses` is NOT a built-in enforcer rule — it ships
+			     in the separate org.codehaus.mojo:extra-enforcer-rules artifact, which must
+			     be added as a plugin <dependency> below. Without it the build fails at
+			     `validate` with
+			     "Failed to create enforcer rules with name: banDuplicateClasses or for class:
+			     org.apache.maven.plugins.enforcer.BanDuplicateClasses". -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <!-- extra-enforcer-rules provides banDuplicateClasses (and friends). It is
+				     versioned independently of the parent-managed enforcer plugin, so it needs
+				     an explicit <version>. -->
+        <dependencies>
+          <dependency>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>extra-enforcer-rules</artifactId>
+            <version>1.9.0</version>
+          </dependency>
+        </dependencies>
+        <executions>
+          <execution>
+            <id>enforce-toolchain-and-convergence</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <phase>validate</phase>
+            <configuration>
+              <rules>
+                <requireJavaVersion>
+                  <version>[21,22)</version>
+                  <message>JDK 21 is required (java.version=21 / release 21).</message>
+                </requireJavaVersion>
+                <requireMavenVersion>
+                  <version>[3.9,)</version>
+                  <message>Maven 3.9 or newer is required.</message>
+                </requireMavenVersion>
+                <!-- Spring Boot / Spring Cloud / springdoc drift detection: fails when
+								     the resolved graph contains two versions of the same GA. -->
+                <dependencyConvergence/>
+                <!-- No class may be present in more than one artifact (split packages
+								     across Boot/Cloud/springdoc jars). Provided by
+								     extra-enforcer-rules (see the plugin <dependencies> above). -->
+                <banDuplicateClasses>
+                  <findAllDuplicates>true</findAllDuplicates>
+                  <ignoreClasses>
+                    <ignoreClass>module-info</ignoreClass>
+                  </ignoreClasses>
+                </banDuplicateClasses>
+              </rules>
+              <fail>true</fail>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Formatting is enforced (not just suggested): google-java-format via Spotless,
+			     bound to process-sources so `mvn verify` fails on unformatted sources.
+			     `mvn spotless:apply` fixes the files. -->
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>${spotless-maven-plugin.version}</version>
+        <configuration>
+          <java>
+            <includes>
+              <include>src/main/java/**/*.java</include>
+              <include>src/test/java/**/*.java</include>
+            </includes>
+            <googleJavaFormat>
+              <version>${google-java-format.version}</version>
+              <style>AOSP</style>
+            </googleJavaFormat>
+            <removeUnusedImports/>
+            <trimTrailingWhitespace/>
+            <endWithNewline/>
+          </java>
+          <pom>
+            <includes>
+              <include>pom.xml</include>
+            </includes>
+            <sortPom>
+              <expandEmptyElements>false</expandEmptyElements>
+            </sortPom>
+          </pom>
+        </configuration>
+        <executions>
+          <execution>
+            <id>spotless-check</id>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <phase>process-sources</phase>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <excludes>
+            <!-- keep devtools out of the production image -->
+            <exclude>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-devtools</artifactId>
+            </exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+
+      <!-- release=21 is the single source of truth for the bytecode level; java.version=21
+			     (properties above) keeps the Boot parent's defaults in step with it.
+			     Do not reintroduce 1.x/8/11/17 <source>/<target> overrides. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <release>21</release>
+        </configuration>
+      </plugin>
+
+      <!-- `@{argLine}` preserves the JaCoCo agent options that jacoco:prepare-agent
+			     prepends to this property. Mockito's Byte Buddy agent is attached explicitly
+			     (see the mockito-agent profile below) instead of relying on the deprecated
+			     dynamic self-attach (JDK 21 warns, JDK 22+ refuses it by default). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <includes>
+            <include>**/*Test.java</include>
+            <include>**/*Tests.java</include>
+          </includes>
+          <argLine>@{argLine} -Xshare:off</argLine>
+        </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals>
+              <goal>prepare-agent</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <goals>
+              <goal>report</goal>
+            </goals>
+            <phase>test</phase>
+          </execution>
+          <execution>
+            <id>check</id>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <phase>verify</phase>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>INSTRUCTION</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.80</minimum>
+                    </limit>
+                    <!-- LINE alongside INSTRUCTION so partially covered classes
+										     cannot mask gaps that instruction counting alone hides -->
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.80</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- dependency:properties resolves artifact coordinates against the graph the build
+			     actually produced and exposes them as ${group:artifact:type} properties, which
+			     keeps the Surefire Mockito -javaagent path independent of the local repository
+			     location. dependency:analyze reports used-undeclared / unused-declared
+			     dependencies as warnings only: Spring Boot starters intentionally pull in
+			     transitive dependencies and annotation processors that bytecode analysis flags
+			     as "undeclared", so failing the build on them is noise, not signal. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>${maven-dependency-plugin.version}</version>
+        <executions>
+          <execution>
+            <id>resolve-mockito-agent</id>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+            <phase>initialize</phase>
+          </execution>
+          <execution>
+            <id>analyze</id>
+            <goals>
+              <goal>analyze</goal>
+            </goals>
+            <phase>verify</phase>
+            <configuration>
+              <failOnWarning>false</failOnWarning>
+              <ignoreNonCompile>true</ignoreNonCompile>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- OWASP dependency-check: reviewed findings are suppressed in
+			     dependency-check-suppressions.xml instead of raising failBuildOnCVSS. -->
+      <plugin>
+        <groupId>org.owasp</groupId>
+        <artifactId>dependency-check-maven</artifactId>
+        <version>${dependency-check-maven.version}</version>
+        <configuration>
+          <suppressionFiles>
+            <suppressionFile>${dependency-check.suppressionFile}</suppressionFile>
+          </suppressionFiles>
+          <failBuildOnCVSS>7</failBuildOnCVSS>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!-- Attaches the resolved mockito-core jar as -javaagent on JDK 21+. Activates only
+		     when the initialize-phase dependency:properties binding above has populated
+		     ${mockito.agent.path}; a run that skips the lifecycle (e.g. `mvn surefire:test`)
+		     therefore fails loudly instead of silently starting tests without the agent. -->
+    <profile>
+      <id>mockito-agent</id>
+      <activation>
+        <property>
+          <name>mockito.agent.path</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <argLine>@{argLine} -Xshare:off -javaagent:${mockito.agent.path}</argLine>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
+    <!-- Container image build through Jib (no Docker daemon needed). -->
+    <profile>
+      <id>docker</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>com.google.cloud.tools</groupId>
+            <artifactId>jib-maven-plugin</artifactId>
+            <version>${jib.version}</version>
+            <configuration>
+              <from>
+                <image>${jib.from.image}</image>
+              </from>
+              <to>
+                <image>common-openshift-service:${project.version}</image>
+              </to>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 
 </project>
