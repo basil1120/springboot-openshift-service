@@ -42,7 +42,10 @@ mvn clean verify
 
 **Always run the full lifecycle.** `mvn surefire:test` (or any direct plugin goal) skips the
 `initialize` phase where `maven-dependency-plugin:properties` resolves the Mockito
-`-javaagent`, and the `mockito-agent-missing` profile then fails the build on purpose.
+`-javaagent` path. The `mockito-agent` profile (activated on the `mockito.agent.path`
+property) then appends `-javaagent:` to the Surefire `argLine`; skipping `initialize` leaves
+that property deliberately empty, so Surefire fails loudly instead of silently running tests
+without the agent.
 
 `verify` runs the full test suite plus the JaCoCo `check` goal, which enforces a minimum
 of **80% coverage** for both the `INSTRUCTION` and `LINE` counters over the whole bundle
