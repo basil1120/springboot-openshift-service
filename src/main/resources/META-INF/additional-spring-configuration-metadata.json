@@ -1,18 +1,8 @@
 {"properties": [
   {
-    "name": "microservices.employee.url",
-    "type": "java.lang.String",
-    "description": "Base URL of the employee service. Overridable per environment via the EMPLOYEE_SERVICE env var (application.yaml)."
-  },
-  {
     "name": "microservices.department.url",
     "type": "java.lang.String",
     "description": "Base URL of the department service, called by POST /api/v1/status. Overridable per environment via the DEPARTMENT_SERVICE env var (application.yaml)."
-  },
-  {
-    "name": "microservices.handler.url",
-    "type": "java.lang.String",
-    "description": "Base URL of the handler service. Overridable per environment via the HANDLER_SERVICE env var (application.yaml)."
   },
   {
     "name": "app.version",
