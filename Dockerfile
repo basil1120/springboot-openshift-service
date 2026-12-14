@@ -3,7 +3,7 @@
 # image paths cannot drift. Pin immutably for a release (a tag is mutable, a digest is not):
 #   docker build --build-arg BASE_IMAGE=eclipse-temurin:21-jre@sha256:<digest> ...
 # Get the current digest with: docker buildx imagetools inspect eclipse-temurin:21-jre
-ARG BASE_IMAGE=eclipse-temurin:21-jre
+ARG BASE_IMAGE=eclipse-temurin:21-jre@sha256:346a5d02b6dcd4fae420449af9fabb2ae1fb5d0ac2e301530d33ab7d0bd95c47
 FROM ${BASE_IMAGE}
 
 # Add Maintainer Info

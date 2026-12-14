@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sprintel.main.controllers.CommonController.MicroserviceProperties;
 import com.sprintel.main.entities.Status;
@@ -235,5 +236,32 @@ class CommonControllerTest {
 
         assertThat(result.getBody()).isInstanceOf(Status.class);
         assertThat(result.getBody().getStatusDescription()).isEqualTo("Success");
+    }
+
+    @Test
+    void serializationFailureDuringLoggingIsSwallowed() throws Exception {
+        // logPayload is best-effort: a JsonProcessingException when writing the structured log
+        // line must not fail the request, so the catch branch and its warn line are covered.
+        ObjectMapper failingMapper = org.mockito.Mockito.mock(ObjectMapper.class);
+        when(failingMapper.writeValueAsString(any(Status.class)))
+                .thenThrow(new JsonMappingException("serialization failed"));
+
+        MicroserviceProperties microservices = new MicroserviceProperties();
+        microservices.getDepartment().setUrl(DEPARTMENT_URL);
+
+        CommonController controllerWithFailingMapper =
+                new CommonController(
+                        restClient,
+                        failingMapper,
+                        microservices,
+                        "1.0.0-test",
+                        Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC));
+
+        ResponseEntity<Status> result = controllerWithFailingMapper.getAppStatus();
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getBody()).isNotNull();
+        assertThat(result.getBody().getStatusCode())
+                .isEqualTo(CommonController.STATUS_CODE_SUCCESS);
     }
 }

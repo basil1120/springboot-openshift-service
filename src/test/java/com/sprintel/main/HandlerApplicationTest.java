@@ -1,12 +1,17 @@
 package com.sprintel.main;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 
 import com.sprintel.main.config.HttpClientTimeouts;
 import com.sprintel.main.config.RestClientConfig;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
@@ -62,5 +67,20 @@ class HandlerApplicationTest {
         RestClient client = config.restClient(config.restClientBuilder(timeouts));
 
         assertThat(client).isNotNull();
+    }
+
+    @Test
+    void mainBootstrapsTheSpringApplication() {
+        // covers the static main(String[]) entry point without actually starting the full
+        // context: SpringApplication.run is stubbed so the JaCoCo line/instruction gate sees the
+        // bootstrapping path exercised.
+        try (MockedStatic<SpringApplication> springApplication =
+                mockStatic(SpringApplication.class)) {
+            String[] args = {"--server.port=0"};
+            HandlerApplication.main(args);
+
+            springApplication.verify(
+                    () -> SpringApplication.run(eq(HandlerApplication.class), any(String[].class)));
+        }
     }
 }

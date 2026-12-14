@@ -82,6 +82,15 @@
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
 
+    <!-- Explicit validation API version pin: springdoc-openapi-starter-webmvc-ui pulls in
+         jakarta.validation-api transitively. Declaring it here lets the Boot 3.4.3 parent BOM
+         manage the version so it cannot drift from the rest of the runtime and dependencyConvergence
+         stays green. -->
+    <dependency>
+      <groupId>jakarta.validation</groupId>
+      <artifactId>jakarta.validation-api</artifactId>
+    </dependency>
+
     <!--
 		  org.springframework.boot:spring-boot-starter-web-services (SOAP / JAX-WS) was removed:
 		  the codebase contains no javax/jakarta.jws, jakarta.xml.ws or org.springframework.ws
